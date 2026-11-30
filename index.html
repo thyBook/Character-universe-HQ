@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -453,7 +454,7 @@ function render(){
  document.getElementById('pageTitle').textContent=t[0];document.getElementById('pageSub').textContent=t[1];
  document.getElementById('eyebrow').textContent=page==='dashboard'?'Your creative archive':page==='backup'?'Archive tools':'Character Universe HQ';
  document.getElementById('topActions').style.display=page==='backup'?'none':'flex';
- if(page==='dashboard')dashboard();else if(page==='backup')backup();else if(page==='familytree')familyTree();else if(page==='timeline')timelinePage();else if(page==='locations')atlasPage();else if(c)listPage(page);
+ if(page==='dashboard')dashboard();else if(page==='backup')backup();else if(page==='familytree')familyTree();else if(page==='timeline')timelinePage();else if(page==='locations'){if(selectedMap&&db.maps.some(m=>m.id===selectedMap))renderMapStudio();else atlasPage()}else if(c)listPage(page);
 }
 function dashboard(){
  const n=counts(),total=Object.values(n).reduce((a,b)=>a+b,0);
@@ -577,7 +578,7 @@ function atlasPage(){
  <div class="section-head"><h2>Your maps</h2><button class="btn primary" onclick="createMap()">＋ Create map</button></div>
  <div class="grid">${maps.length?maps.map(m=>`<div class="card"><span class="tag">${esc(m.style||'Fantasy')} · ${esc(m.mode||'2D')}</span><h3>${esc(m.name)}</h3><p>${esc(m.universe||'No universe')} · ${(db.mapObjects||[]).filter(o=>o.mapId===m.id).length} placed objects</p><button class="btn primary small" onclick="openMapStudio('${m.id}')">Open map studio →</button> <button class="btn small" onclick="editMap('${m.id}')">Rename</button><button class="btn small danger" onclick="deleteMap('${m.id}')">Delete</button></div>`).join(''):'<div class="empty">No maps yet. Create your first map to start building a world.</div>'}</div>
  <div class="section-head"><h2>All saved locations</h2><button class="btn primary" onclick="openCreate('locations')">＋ Add location</button></div>
- <div class="map-layout"><div class="map-board" id="mapBoard"><svg viewBox="0 0 1000 650" preserveAspectRatio="none"><rect width="1000" height="650" fill="#172f3e"/><path class="map-land" d="M70 150L130 95 235 80 295 120 340 175 300 225 255 240 220 310 160 295 120 245 65 230Z"/><path class="map-land" d="M270 330L330 300 390 340 420 405 385 485 355 555 310 510 290 430Z"/><path class="map-land" d="M440 120L510 85 590 105 620 150 690 125 760 165 835 155 900 210 870 270 810 280 780 330 710 310 665 355 600 325 550 275 495 260 455 210Z"/></svg>${places.map(p=>`<button class="map-marker ${selectedLocation===p.id?'selected':''}" style="left:${clamp(p.longitude,5,95,50)}%;top:${clamp(p.latitude,5,95,50)}%" title="${esc(p.name)}" onclick="selectMapLocation('${p.id}')">⌖</button>`).join('')}</div>
+ <div class="map-layout"><div class="map-board" id="mapBoard"><svg viewBox="0 0 1000 650" preserveAspectRatio="none"><rect width="1000" height="650" fill="#172f3e"/><path class="map-land" d="M70 150L130 95 235 80 295 120 340 175 300 225 255 240 220 310 160 295 120 245 65 230Z"/><path class="map-land" d="M270 330L330 300 390 340 420 405 385 485 355 555 310 510 290 430Z"/><path class="map-land" d="M440 120L510 85 590 105 620 150 690 125 760 165 835 155 900 210 870 270 810 280 780 330 710 310 665 355 600 325 550 275 495 260 455 210Z"/></svg>${places.map(p=>`<button class="map-marker ${selectedLocation===p.id?'selected':''}" style="left:${clamp(p.longitude,5,95,50)}%;top:${clamp(p.latitude,5,95,50)}%" title="${esc(p.name)}" onclick="selectMapLocation('${p.id}')">⌖</button>`).join('')}
  <div class="map-side"><div class="map-info"><span class="tag">Selected location</span>${active?`<h3>${esc(active.name)}</h3><p class="muted">${esc(active.type||'Location')} · ${esc(active.universe||'')}</p>${active.image?`<img class="location-image" src="${esc(active.image)}">`:''}<p>${esc(active.description||'No description.')}</p><button class="btn small" onclick="editEntry('locations','${active.id}')">Edit</button><button class="btn small danger" onclick="deleteEntry('locations','${active.id}')">Delete</button>`:'<h3>Explore your world</h3><p class="map-tip">Choose a marker to view details. You can also build detailed maps above.</p>'}</div><div class="map-info"><strong>Locations</strong><p class="map-tip">${places.length} saved locations. Map positions use 0–100 coordinates.</p></div></div></div>`;
 }
 function clamp(v,min,max,def){const n=Number(v);return Number.isFinite(n)&&v!==''?Math.min(max,Math.max(min,n)):def}
@@ -594,11 +595,12 @@ function mapObjectList(mapId){return db.mapObjects.filter(o=>o.mapId===mapId)}
 function openMapStudio(mapId){
  selectedMap=mapId;selectedObject=null;atlasZoom=1;atlasRotation=0;renderMapStudio();
 }
+function backToAtlas(){selectedMap=null;selectedObject=null;atlasPage()}
 function renderMapStudio(){
  const m=db.maps.find(x=>x.id===selectedMap);if(!m){atlasPage();return}
  const objects=mapObjectList(m.id),chosen=objects.find(o=>o.id===selectedObject);
  document.getElementById('content').innerHTML=`
- <div class="toolbar"><button class="btn" onclick="atlasPage()">← All maps</button><span class="tag">${esc(m.universe||'Independent map')}</span><h2 style="font:23px Georgia,serif;margin:0">${esc(m.name)}</h2></div>
+ <div class="toolbar"><button class="btn" onclick="backToAtlas()">← All maps</button><span class="tag">${esc(m.universe||'Independent map')}</span><h2 style="font:23px Georgia,serif;margin:0">${esc(m.name)}</h2></div>
  <div class="atlas-tools">
  <select class="field" onchange="setMapStyle(this.value)"><option value="fantasy" ${m.style==='fantasy'?'selected':''}>Fantasy landscape</option><option value="parchment" ${m.style==='parchment'?'selected':''}>Parchment</option><option value="modern" ${m.style==='modern'?'selected':''}>Modern</option><option value="ocean" ${m.style==='ocean'?'selected':''}>Ocean</option><option value="dark" ${m.style==='dark'?'selected':''}>Dark medieval</option></select>
  <select class="field" onchange="setMapMode(this.value)"><option value="2d" ${m.mode==='2d'?'selected':''}>2D map</option><option value="isometric" ${m.mode==='isometric'?'selected':''}>Isometric 3D-style</option><option value="rotated" ${m.mode==='rotated'?'selected':''}>Rotatable 3D-style</option></select>
@@ -606,7 +608,7 @@ function renderMapStudio(){
  <button class="btn small" onclick="toggleMapGrid()">Grid</button><button class="btn small" onclick="document.getElementById('mapUploadFile').click()">↑ Upload map image</button>
  </div>
  <div class="studio">
- <div class="studio-top"><strong>🗺️ ${esc(m.name)}</strong><span class="muted">${objects.length} objects</span><div class="toolbar"><button class="btn small" onclick="save()">Save</button><button class="btn small" onclick="atlasPage()">Close editor</button></div></div>
+ <div class="studio-top"><strong>🗺️ ${esc(m.name)}</strong><span class="muted">${objects.length} objects</span><div class="toolbar"><button class="btn small" onclick="save()">Save</button><button class="btn small" onclick="backToAtlas()">Close editor</button></div></div>
  <div class="studio-workspace"><div class="studio-viewport"><div class="studio-stage-wrap"><div id="studioStage" class="studio-stage ${esc(m.style)} ${m.mode==='isometric'?'isometric':m.mode==='rotated'?'rotated':''} ${m.grid?'grid-on':''}" style="transform:scale(${atlasZoom}) ${m.mode==='isometric'?'perspective(1000px) rotateX(48deg) rotateZ(-35deg)':''}">
  ${m.imageUrl?`<img class="map-image" src="${esc(m.imageUrl)}" alt="">`:''}
  <div class="city-label">${esc(m.name)}</div>
@@ -722,4 +724,4 @@ async function startApp(){
 startApp();
 </script>
 </body>
-</html>
+</html> 
