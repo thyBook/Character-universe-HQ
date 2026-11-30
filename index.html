@@ -109,11 +109,11 @@ select option{background:var(--panel)}
 .range-row input{flex:1}
 .tree-area{overflow:auto;padding:20px 5px}
 .tree-stage{position:relative;margin:auto;min-width:850px}
-.tree-stage svg{position:absolute;inset:0;width:100%;height:100%;z-index:1;overflow:visible}
-.tree-edge{fill:none;stroke-width:3;pointer-events:stroke;cursor:pointer}
+.tree-stage svg{position:absolute;inset:0;width:100%;height:100%;z-index:0;overflow:visible}
+.tree-edge{fill:none;stroke-width:3;pointer-events:stroke;cursor:pointer;stroke-linecap:round;stroke-linejoin:round}
 .tree-edge:hover{stroke-width:5}
-.tree-node{position:absolute;transform:translate(-50%,-50%);z-index:2;width:175px}
-.person-card{display:flex;align-items:center;gap:9px;background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:9px;color:var(--text);width:100%;text-align:left}
+.tree-node{position:absolute;transform:translate(-50%,-50%);z-index:3;width:175px;isolation:isolate}
+.person-card{display:flex;align-items:center;gap:9px;background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:9px;color:var(--text);width:100%;text-align:left;position:relative;z-index:1;isolation:isolate}
 .person-card img,.person-placeholder{width:45px;height:45px;object-fit:cover;border-radius:8px}
 .person-placeholder{display:grid;place-items:center;background:var(--panel);color:var(--gold)}
 .person-card strong{display:block;overflow-wrap:anywhere}
@@ -565,7 +565,22 @@ function familyTree(){
  chars.forEach(c=>{const g=levels.get(c.id)||0;if(!groups.has(g))groups.set(g,[]);groups.get(g).push(c)});
  const gens=[...groups.keys()].sort((a,b)=>a-b),max=Math.max(1,...[...groups.values()].map(g=>g.length)),w=Math.max(850,max*230+100),h=Math.max(450,gens.length*155+100),pos={};
  gens.forEach((g,row)=>{const a=groups.get(g),spread=a.length*230-55,start=(w-spread)/2+87;a.forEach((c,i)=>pos[c.id]={x:start+i*230,y:65+row*155})});
- const lines=rels.map(r=>{const a=pos[r.characterA],b=pos[r.characterB];if(!a||!b)return '';const y=(a.y+b.y)/2;return `<path class="tree-edge" d="M${a.x} ${a.y+30} C${a.x} ${y},${b.x} ${y},${b.x} ${b.y-30}" stroke="${relationshipColor(r.type)}" ${isAdoption(r.type)?'stroke-dasharray="7 6"':''} onclick="treeLineClick('${r.id}')"><title>${esc(characterName(r.characterA))} · ${esc(r.type)} · ${esc(characterName(r.characterB))}</title></path>`}).join('');
+ const edgeCounts=new Map();
+ const lines=rels.map((r,index)=>{
+  const a=pos[r.characterA],b=pos[r.characterB];if(!a||!b)return '';
+  const top=Math.min(a.y,b.y),bottom=Math.max(a.y,b.y);
+  const sameRow=Math.abs(a.y-b.y)<2;
+  const lane=sameRow?bottom+52+(edgeCounts.get('row'+a.y)||0)*12:top+(bottom-top)/2+(edgeCounts.get('between'+top+'-'+bottom)||0)*10;
+  const key=sameRow?'row'+a.y:'between'+top+'-'+bottom;
+  edgeCounts.set(key,(edgeCounts.get(key)||0)+1);
+  const from=a.y<=b.y?a:b,to=a.y<=b.y?b:a;
+  const startY=sameRow?from.y+31:from.y+31;
+  const endY=sameRow?to.y+31:to.y-31;
+  const d=sameRow
+   ? `M${a.x} ${a.y+31} V${lane} H${b.x} V${b.y+31}`
+   : `M${from.x} ${startY} V${lane} H${to.x} V${endY}`;
+  return `<path class="tree-edge" d="${d}" stroke="${relationshipColor(r.type)}" ${isAdoption(r.type)?'stroke-dasharray="7 6"':''} onclick="treeLineClick('${r.id}')"><title>${esc(characterName(r.characterA))} · ${esc(r.type)} · ${esc(characterName(r.characterB))}</title></path>`
+ }).join('');
  document.getElementById('content').innerHTML=`<div class="toolbar"><button class="btn primary" onclick="openCreate('relationships')">＋ Connect characters</button><button class="btn" onclick="openCreate('characters')">＋ Add character</button></div><div class="card"><span class="tag">Generational family tree</span><p>Each character has a separate card. Family connections arrange generations. Click a line to edit or remove only that connection.</p><div class="tree-area"><div class="tree-stage" style="width:${w}px;height:${h}px"><svg viewBox="0 0 ${w} ${h}">${lines}</svg>${chars.map(c=>`<div class="tree-node" style="left:${pos[c.id].x}px;top:${pos[c.id].y}px"><button class="person-card" onclick="editEntry('characters','${c.id}')">${c.portrait?`<img src="${esc(c.portrait)}">`:'<span class="person-placeholder">♙</span>'}<span><strong>${esc(c.name)}</strong><small>Age ${esc(c.age||'Unknown')}</small></span></button></div>`).join('')}</div></div><div id="treeTooltip" class="tree-tooltip"></div><div class="key-list">${[['Family','#111'],['Friendship','#398de0'],['Romantic','#df82a6'],['Rivalry','#df5555'],['Professional','#b99ae8'],['Other','#d7b878']].map(x=>`<span class="key-item"><i class="key-line" style="background:${x[1]}"></i>${x[0]}</span>`).join('')}<span class="key-item">Adoption = dotted black line</span></div></div><div class="section-head"><h2>All connections</h2></div><div class="card">${rels.map(r=>`<p>${esc(characterName(r.characterA))} · ${esc(r.type)} · ${esc(characterName(r.characterB))} <button class="btn small" onclick="editEntry('relationships','${r.id}')">Edit</button> <button class="btn small danger" onclick="deleteEntry('relationships','${r.id}')">Remove</button></p>`).join('')||'<p class="muted">No connections yet.</p>'}</div>`;
 }
 
