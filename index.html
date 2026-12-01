@@ -157,6 +157,25 @@ select option{background:var(--panel)}
 .studio-side .btn{margin:3px 0}
 .city-label{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:#101a;color:#fff;padding:6px 12px;border-radius:8px;font-weight:bold;z-index:5;pointer-events:none;white-space:nowrap}
 .studio-help{font-size:11px;color:var(--muted);margin:9px 0}
+
+/* WRITING STUDIO */
+.writing-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}
+.writing-main,.writing-side{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px;min-width:0}
+.writing-title{font:24px Georgia,serif;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 2px;margin-bottom:10px}
+.writing-editor{width:100%;min-height:520px;resize:vertical;background:#101722;border:1px solid var(--line);border-radius:10px;color:var(--text);padding:18px;font:16px/1.85 Georgia,serif;outline:none;white-space:pre-wrap}
+.writing-editor:focus{border-color:var(--gold)}
+.writing-toolbar{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
+.writing-side h3{font:20px Georgia,serif;margin:4px 0 10px}
+.writing-doc-list{display:grid;gap:7px;margin:10px 0 18px}
+.writing-doc{width:100%;text-align:left;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px}
+.writing-doc.active{border-color:var(--gold)}
+.writing-alert{border:1px solid var(--line);border-left:3px solid var(--rose);padding:10px;border-radius:8px;margin:8px 0;font-size:12px}
+.writing-alert.warning{border-left-color:var(--gold)}
+.writing-meta{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:11px;margin:8px 0}
+.writing-side .field{margin:5px 0}
+.writing-side .btn{margin:3px 2px 3px 0}
+@media(max-width:900px){.writing-layout{grid-template-columns:1fr}.writing-editor{min-height:420px}}
+
 @media(max-width:950px){
 .shell{grid-template-columns:1fr}
 aside{position:relative;height:auto;padding:10px;border-right:0;border-bottom:1px solid var(--line)}
@@ -211,6 +230,7 @@ nav button{white-space:nowrap;width:auto;font-size:12px;padding:8px}
   <button data-page="groups"><span class="ico">⚑</span>Groups & factions</button>
   <div class="nav-label">Chronicles</div>
   <button data-page="timeline"><span class="ico">◷</span>Timeline</button>
+   <button data-page="writing"><span class="ico">✎</span>Writing Studio</button>
   <button data-page="links"><span class="ico">↗</span>Link Library</button>
   <div class="nav-label">Your archive</div>
   <button data-page="backup"><span class="ico">▤</span>Backup & settings</button>
@@ -245,6 +265,7 @@ const SUPABASE_KEY='sb_publishable_UJRdvNNZguI2HYBRI8BvzA_g5h_AK1j';
 const supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const KEY='characterUniverseHQ_v1',CLOUD_MARKER='__archive_state__',SETTINGS_KEY='__hq_settings__';
 const blank={characters:[],universes:[],locations:[],relationships:[],groups:[],events:[],links:[],maps:[],mapObjects:[]};
+const WRITING_PREFIX='__writing_doc__:';
 const DEFAULT_SETTINGS={theme:'midnight',bg:'#0c111b',panel:'#151d2b',panel2:'#1b2637',line:'#2a374b',text:'#edf1f8',muted:'#9aa8bc',accent:'#d7b878',font:'Inter',overlay:48,blur:0,fit:'cover',position:'center',backgroundPath:''};
 const THEMES={
 midnight:{bg:'#0c111b',panel:'#151d2b',panel2:'#1b2637',line:'#2a374b',text:'#edf1f8',muted:'#9aa8bc',accent:'#d7b878'},
@@ -265,10 +286,11 @@ const objectTypes=[
 ['label','📍','Label'],['custom','🖼️','Custom image']
 ];
 let db=load(),hqSettings={...DEFAULT_SETTINGS},page='dashboard',editing=null,currentUser=null,cloudReady=false;
-let cloudRowIds={},cloudKnownIds={},syncQueue=Promise.resolve(),authMode='signin';
+let cloudRowIds={},cloudKnownIds={},writingCloudIds={},writingKnownIds=[],syncQueue=Promise.resolve(),authMode='signin';
+let activeWritingDoc=null,pendingDetectedEvents=[];
 let selectedLocation=null,selectedMap=null,selectedObject=null,atlasZoom=1,atlasRotation=0;
-function freshBlank(){return Object.fromEntries(Object.keys(blank).map(k=>[k,[]]))}
-function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');const d={...freshBlank(),...s};Object.keys(blank).forEach(k=>{if(!Array.isArray(d[k]))d[k]=[]});return d}catch(e){return freshBlank()}}
+function freshBlank(){return {...Object.fromEntries(Object.keys(blank).map(k=>[k,[]])),writingDocs:[]}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');const d={...freshBlank(),...s};Object.keys(blank).forEach(k=>{if(!Array.isArray(d[k]))d[k]=[]});if(!Array.isArray(d.writingDocs))d.writingDocs=[];return d}catch(e){return freshBlank()}}
 function id(){return 'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
 function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function characterName(i){return db.characters.find(c=>c.id===i)?.name||i||'Unknown'}
@@ -393,7 +415,7 @@ async function syncCloud(){
  syncQueue=syncQueue.catch(()=>{}).then(async()=>{
   const userId=currentUser.id,snapshot=JSON.parse(JSON.stringify(db));
   for(const kind of Object.keys(blank)){
-   const entries=snapshot[kind]||[],now=entries.map(x=>String(x.id)),old=cloudKnownIds[kind]||[];
+   const entries=snapshot[kind]||[],now=entries.map(x=>String(x.id)),old=(cloudKnownIds[kind]||[]).filter(x=>kind!=='events'||!String(x).startsWith(WRITING_PREFIX));
    for(const oldId of old)if(!now.includes(String(oldId))){
     const {error}=await supabaseClient.from('archive_entries').delete().eq('user_id',userId).eq('kind',kind).eq('entry_key',String(oldId));
     if(error)throw error;delete cloudRowIds[kind][oldId];
@@ -444,7 +466,7 @@ events:{title:'Timeline',sub:'A chronological history of events.',singular:'even
 links:{title:'Link Library',sub:'Keep research and inspiration together.',singular:'link',fields:[
 ['name','Link title','text',true],['url','URL','url',true],['category','Category','text'],['savedDate','Date saved','date'],['notes','Why you saved it','textarea']]}
 };
-const pageTitles={dashboard:['Welcome back.','Every universe begins somewhere. This is yours.'],familytree:['Family Tree','Explore every family and personal connection.'],timeline:['Timeline','Every dated detail, brought together.'],backup:['Your archive','Keep a portable copy of everything you create.']};
+const pageTitles={dashboard:['Welcome back.','Every universe begins somewhere. This is yours.'],familytree:['Family Tree','Explore every family and personal connection.'],timeline:['Timeline','Every dated detail, brought together.'],backup:['Your archive','Keep a portable copy of everything you create.'],writing:['Writing Studio','Write, organise drafts and check details against your saved universe.']};
 function setPage(p){if(!configs[p]&&!pageTitles[p])return;page=p;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));render()}
 document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(b)setPage(b.dataset.page)});
 function counts(){return Object.fromEntries(Object.keys(blank).map(k=>[k,db[k].length]))}
@@ -453,7 +475,7 @@ function render(){
  document.getElementById('pageTitle').textContent=t[0];document.getElementById('pageSub').textContent=t[1];
  document.getElementById('eyebrow').textContent=page==='dashboard'?'Your creative archive':page==='backup'?'Archive tools':'Character Universe HQ';
  document.getElementById('topActions').style.display=page==='backup'?'none':'flex';
- if(page==='dashboard')dashboard();else if(page==='backup')backup();else if(page==='familytree')familyTree();else if(page==='timeline')timelinePage();else if(page==='locations'){if(selectedMap&&db.maps.some(m=>m.id===selectedMap))renderMapStudio();else atlasPage()}else if(c)listPage(page);
+ if(page==='dashboard')dashboard();else if(page==='backup')backup();else if(page==='familytree')familyTree();else if(page==='timeline')timelinePage();else if(page==='writing')writingStudio();else if(page==='locations'){if(selectedMap&&db.maps.some(m=>m.id===selectedMap))renderMapStudio();else atlasPage()}else if(c)listPage(page);
 }
 function dashboard(){
  const n=counts(),total=Object.values(n).reduce((a,b)=>a+b,0);
@@ -531,6 +553,109 @@ function timelinePage(){
  document.getElementById('content').innerHTML=`<div class="toolbar"><input class="field search" id="timelineSearch" placeholder="Search timeline..." oninput="filterTimeline()"><button class="btn primary" onclick="openCreate('events')">＋ Add event</button></div><div class="card"><span class="tag">Living chronology</span><h3>Your universe's history</h3><p>${es.length} dated entries from across your archive.</p></div><div class="timeline" id="timelineEvents">${es.length?es.map(x=>`<div class="event" data-search="${esc((x.name+' '+x.kind+' '+x.description).toLowerCase())}"><time>${esc(x.date)} · ${esc(x.kind)}</time><h3>${esc(x.name)}</h3><p>${esc(x.description)}</p></div>`).join(''):'<div class="empty">No dated entries yet.</div>'}</div>`;
 }
 function filterTimeline(){const q=document.getElementById('timelineSearch').value.toLowerCase();document.querySelectorAll('#timelineEvents .event').forEach(e=>e.style.display=e.dataset.search.includes(q)?'':'none')}
+
+function writingStudio(){
+ if(!db.writingDocs)db.writingDocs=[];
+ if(!activeWritingDoc||!db.writingDocs.some(d=>d.id===activeWritingDoc))activeWritingDoc=db.writingDocs[0]?.id||null;
+ const doc=db.writingDocs.find(d=>d.id===activeWritingDoc);
+ const words=(doc?.content||'').trim().split(/\s+/).filter(Boolean).length;
+ document.getElementById('content').innerHTML=`
+ <div class="toolbar"><button class="btn primary" onclick="newWritingDoc()">＋ New draft</button><button class="btn" onclick="saveWritingDoc()">Save draft</button><span class="muted">Drafts save to your private archive</span></div>
+ <div class="writing-layout">
+  <section class="writing-main">
+   <div class="writing-doc-list">${db.writingDocs.length?db.writingDocs.map(d=>`<button class="writing-doc ${d.id===activeWritingDoc?'active':''}" onclick="openWritingDoc('${d.id}')">${esc(d.title||'Untitled draft')}<small class="muted"> · ${d.updated?new Date(d.updated).toLocaleDateString():''}</small></button>`).join(''):'<p class="muted">Create a draft to begin.</p>'}</div>
+   ${doc?`<input class="field writing-title" id="writingTitle" value="${esc(doc.title||'')}" placeholder="Untitled chapter or scene" oninput="updateWritingTitle(this.value)">
+   <div class="writing-toolbar">
+    <button class="btn small" onclick="transformWriting('upper')">UPPERCASE</button><button class="btn small" onclick="transformWriting('lower')">lowercase</button><button class="btn small" onclick="transformWriting('title')">Title Case</button><button class="btn small" onclick="transformWriting('trim')">Clean spacing</button>
+    <button class="btn small" onclick="findReplaceWriting()">Find / replace</button>
+   </div>
+   <textarea id="writingEditor" class="writing-editor" spellcheck="true" autocapitalize="sentences" placeholder="Start writing here...">${esc(doc.content||'')}</textarea>
+   <div class="writing-meta"><span id="writingWordCount">${words} words</span><span>Approx. ${Math.max(1,Math.ceil(words/200))} min read</span><span>Built-in browser spellcheck enabled</span></div>
+   <button class="btn small danger" onclick="deleteWritingDoc('${doc.id}')">Delete draft</button>`
+   :'<div class="empty">Choose a draft or create a new one.</div>'}
+  </section>
+  <aside class="writing-side">
+   <h3>Universe consistency</h3>
+   <p class="muted">Checks writing against details saved in your HQ. These are rule-based suggestions, not a full AI editor.</p>
+   <button class="btn primary" onclick="runConsistencyCheck()">Check this draft</button>
+   <div id="consistencyResults"><p class="muted">Run a check to look for appearance, age and date mismatches.</p></div>
+   <hr style="border-color:var(--line);margin:18px 0">
+   <h3>Timeline candidates</h3>
+   <p class="muted">Finds dated lines in your draft. Nothing is added until you approve it.</p>
+   <button class="btn" onclick="detectWritingEvents()">Find dated events</button>
+   <div id="detectedEvents"></div>
+  </aside>
+ </div>`;
+ const editor=document.getElementById('writingEditor');
+ if(editor)editor.addEventListener('input',()=>{const n=editor.value.trim().split(/\s+/).filter(Boolean).length;const count=document.getElementById('writingWordCount');if(count)count.textContent=n+' words';const d=db.writingDocs.find(x=>x.id===activeWritingDoc);if(d){d.content=editor.value;d.updated=Date.now();localStorage.setItem(KEY,JSON.stringify(db))}});
+}
+function newWritingDoc(){
+ const doc={id:id(),title:'Untitled draft',content:'',created:Date.now(),updated:Date.now()};
+ db.writingDocs.unshift(doc);activeWritingDoc=doc.id;save(); 
+}
+function openWritingDoc(docId){saveWritingDoc(false);activeWritingDoc=docId;render()}
+function updateWritingTitle(value){const d=db.writingDocs.find(x=>x.id===activeWritingDoc);if(d){d.title=value;d.updated=Date.now();localStorage.setItem(KEY,JSON.stringify(db))}}
+function saveWritingDoc(showMessage=true){
+ const d=db.writingDocs.find(x=>x.id===activeWritingDoc);if(!d)return;
+ const title=document.getElementById('writingTitle'),editor=document.getElementById('writingEditor');
+ if(title)d.title=title.value.trim()||'Untitled draft';if(editor)d.content=editor.value;
+ d.updated=Date.now();localStorage.setItem(KEY,JSON.stringify(db));
+ if(cloudReady)syncCloud().catch(()=>{});
+ if(showMessage)setSyncStatus('☁ Draft saved');
+}
+function deleteWritingDoc(docId){
+ if(!confirm('Delete this writing draft?'))return;
+ db.writingDocs=db.writingDocs.filter(d=>d.id!==docId);activeWritingDoc=db.writingDocs[0]?.id||null;save();
+}
+function transformWriting(mode){
+ const e=document.getElementById('writingEditor');if(!e)return;const a=e.selectionStart,b=e.selectionEnd,selected=e.value.slice(a,b)||e.value;
+ let out=selected;
+ if(mode==='upper')out=selected.toUpperCase();
+ if(mode==='lower')out=selected.toLowerCase();
+ if(mode==='title')out=selected.toLowerCase().replace(/\b([a-z])/g,m=>m.toUpperCase());
+ if(mode==='trim')out=selected.replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim();
+ if(a===b)e.value=out;else e.setRangeText(out,a,b,'select');
+ e.dispatchEvent(new Event('input'));e.focus();
+}
+function findReplaceWriting(){
+ const e=document.getElementById('writingEditor');if(!e)return;
+ const find=prompt('Text to find:');if(find===null||!find)return;
+ const replace=prompt('Replace it with:');if(replace===null)return;
+ e.value=e.value.split(find).join(replace);e.dispatchEvent(new Event('input'));
+}
+function runConsistencyCheck(){
+ const d=db.writingDocs.find(x=>x.id===activeWritingDoc),out=document.getElementById('consistencyResults');if(!d||!out)return;
+ const text=d.content||'',alerts=[];
+ db.characters.forEach(c=>{
+  if(!c.name||!text.toLowerCase().includes(c.name.toLowerCase()))return;
+  const sentences=text.split(/(?<=[.!?])\s+/).filter(s=>s.toLowerCase().includes(c.name.toLowerCase()));
+  const appearance=(c.appearance||'').toLowerCase();
+  const pairs=[['blue eyes',['green eyes','brown eyes','grey eyes','gray eyes','hazel eyes']],['green eyes',['blue eyes','brown eyes','grey eyes','gray eyes','hazel eyes']],['brown eyes',['blue eyes','green eyes','grey eyes','gray eyes','hazel eyes']],['grey eyes',['blue eyes','green eyes','brown eyes','hazel eyes']],['gray eyes',['blue eyes','green eyes','brown eyes','hazel eyes']],['hazel eyes',['blue eyes','green eyes','brown eyes','grey eyes','gray eyes']],['blonde hair',['black hair','brown hair','red hair','ginger hair']],['black hair',['blonde hair','brown hair','red hair','ginger hair']],['brown hair',['blonde hair','black hair','red hair','ginger hair']],['red hair',['blonde hair','black hair','brown hair']],['ginger hair',['blonde hair','black hair','brown hair']]];
+  pairs.forEach(([phrase,opposites])=>{if(appearance.includes(phrase)&&opposites.some(x=>sentences.some(s=>s.toLowerCase().includes(x))))alerts.push({kind:'Appearance',text:`${c.name}: your profile mentions ${phrase}, but a sentence in the draft describes a different feature. This may be intentional or a continuity issue.`})});
+  const ageMatch=text.match(new RegExp(c.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'[^.!?]{0,45}?\\b(?:age|aged)\\s+(\\d{1,3})\\b','i'));
+  if(ageMatch&&c.age&&String(parseInt(c.age,10))!==ageMatch[1])alerts.push({kind:'Age',text:`${c.name}: the draft says age ${ageMatch[1]}, while the saved profile says ${c.age}. Check whether the scene is set at a different point in their life.`});
+ });
+ const dateMatches=[...text.matchAll(/\b(1\d{3}|20\d{2}|21\d{2})-(0[1-9]|1[0-2])-([0-2]\d|3[01])\b/g)].map(m=>m[0]);
+ dateMatches.forEach(date=>{const known=timelineItems().filter(x=>x.date===date);known.forEach(x=>alerts.push({kind:'Date',text:`${date} appears in the draft and matches the saved timeline entry “${x.name}”. Check the surrounding event order if this scene is meant to occur before or after it.`}))});
+ out.innerHTML=alerts.length?alerts.map(a=>`<div class="writing-alert ${a.kind==='Date'?'warning':''}"><strong>${a.kind}</strong><p>${esc(a.text)}</p></div>`).join(''):'<p class="muted">No obvious mismatches found from the saved facts. This does not guarantee every detail is consistent.</p>';
+}
+function detectWritingEvents(){
+ const d=db.writingDocs.find(x=>x.id===activeWritingDoc),host=document.getElementById('detectedEvents');if(!d||!host)return;
+ pendingDetectedEvents=[];
+ (d.content||'').split(/\n+/).forEach(line=>{
+  const m=line.match(/\b((?:1\d{3}|20\d{2}|21\d{2})-(?:0[1-9]|1[0-2])-(?:[0-2]\d|3[01]))\b\s*[-:|]?\s*(.+)/);
+  if(m)pendingDetectedEvents.push({date:m[1],name:m[2].trim().slice(0,90)||'Story event',description:line.trim(),universe:''});
+ });
+ host.innerHTML=pendingDetectedEvents.length?pendingDetectedEvents.map((ev,i)=>`<div class="writing-alert warning"><strong>${esc(ev.date)} · ${esc(ev.name)}</strong><p>${esc(ev.description)}</p><button class="btn small primary" onclick="approveDetectedEvent(${i})">Add to Timeline</button></div>`).join(''):'<p class="muted">No dated lines found. Add a line beginning with YYYY-MM-DD to create a reviewable candidate.</p>';
+}
+function approveDetectedEvent(index){
+ const ev=pendingDetectedEvents[index];if(!ev)return;
+ if(db.events.some(x=>x.date===ev.date&&x.name.toLowerCase()===ev.name.toLowerCase())){alert('A matching event is already in the Timeline.');return}
+ db.events.unshift({id:id(),name:ev.name,date:ev.date,universe:ev.universe,location:'',characters:[],description:ev.description,created:Date.now(),updated:Date.now()});
+ pendingDetectedEvents.splice(index,1);save();const host=document.getElementById('detectedEvents');
+ if(host)host.innerHTML=pendingDetectedEvents.length?pendingDetectedEvents.map((x,i)=>`<div class="writing-alert warning"><strong>${esc(x.date)} · ${esc(x.name)}</strong><p>${esc(x.description)}</p><button class="btn small primary" onclick="approveDetectedEvent(${i})">Add to Timeline</button></div>`).join(''):'<p class="muted">All detected events have been reviewed.</p>';
+}
+
 
 /* FAMILY TREE */
 function isFamily(t=''){return /parent|child|sibling|grandparent|grandchild|aunt|uncle|niece|nephew|cousin|adopt|other family/i.test(t)}
@@ -720,13 +845,13 @@ document.getElementById('importFile').addEventListener('change',e=>{
  r.onload=()=>{try{
  const d=JSON.parse(r.result);if(!d||typeof d!=='object')throw Error();
  if(!confirm('Replace the entries in your current archive? Export a backup first.'))return;
- db=freshBlank();Object.keys(blank).forEach(k=>{if(Array.isArray(d[k]))db[k]=d[k]});
+ db=freshBlank();Object.keys(blank).forEach(k=>{if(Array.isArray(d[k]))db[k]=d[k]});if(Array.isArray(d.writingDocs))db.writingDocs=d.writingDocs;
  if(d.settings){hqSettings={...DEFAULT_SETTINGS,...d.settings};applyTheme();showBackground()}
  save();alert('Backup imported. Cloud sync will begin.');
  }catch(err){alert('That file could not be read as a Character Universe HQ backup.')}}
  ;r.readAsText(f);e.target.value='';
 });
-function clearAll(){if(confirm('Delete every archive entry, map and object? Export a backup first.')){db=freshBlank();selectedLocation=null;selectedMap=null;selectedObject=null;save()}}
+function clearAll(){if(confirm('Delete every archive entry, map and object? Export a backup first.')){db=freshBlank();activeWritingDoc=null;selectedLocation=null;selectedMap=null;selectedObject=null;save()}}
 
 /* START */
 async function startApp(){
