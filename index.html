@@ -158,6 +158,23 @@ select option{background:var(--panel)}
 .city-label{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:#101a;color:#fff;padding:6px 12px;border-radius:8px;font-weight:bold;z-index:5;pointer-events:none;white-space:nowrap}
 .studio-help{font-size:11px;color:var(--muted);margin:9px 0}
 
+/* UNIVERSAL HISTORY + INSPIRATION + MAGICAL OBJECTS */
+.history-panel,.archive-panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+.history-row{border-left:3px solid var(--gold);padding:10px 13px;margin:10px 0;background:var(--panel2);border-radius:0 9px 9px 0}
+.history-meta{font-size:11px;color:var(--muted);margin-top:5px}
+.board-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:13px}
+.board-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer}
+.board-card img{width:100%;height:145px;object-fit:cover;display:block}
+.board-card div{padding:12px}
+.board-images{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:14px}
+.board-image{position:relative;background:var(--panel2);border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.board-image img{width:100%;height:170px;object-fit:cover;display:block}
+.board-image p{padding:7px;margin:0;font-size:12px}
+.board-image button{position:absolute;right:6px;top:6px}
+.drop-zone{border:1px dashed var(--gold);border-radius:12px;padding:22px;text-align:center;background:var(--panel2);color:var(--muted);margin:12px 0}
+.object-history{margin-top:14px}
+@media(max-width:700px){.board-grid{grid-template-columns:1fr 1fr}}
+
 /* WRITING STUDIO */
 .writing-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}
 .writing-main,.writing-side{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px;min-width:0}
@@ -231,6 +248,9 @@ nav button{white-space:nowrap;width:auto;font-size:12px;padding:8px}
   <div class="nav-label">Chronicles</div>
   <button data-page="timeline"><span class="ico">◷</span>Timeline</button>
    <button data-page="writing"><span class="ico">✎</span>Writing Studio</button>
+  <button data-page="magicalObjects"><span class="ico">✧</span>Magical Objects</button>
+  <button data-page="inspiration"><span class="ico">▧</span>Inspiration Studio</button>
+  <button data-page="history"><span class="ico">◷</span>Universal History</button>
   <button data-page="links"><span class="ico">↗</span>Link Library</button>
   <div class="nav-label">Your archive</div>
   <button data-page="backup"><span class="ico">▤</span>Backup & settings</button>
@@ -256,6 +276,7 @@ nav button{white-space:nowrap;width:auto;font-size:12px;padding:8px}
 <input type="file" id="hqBackgroundFile" accept="image/*" hidden>
 <input type="file" id="mapUploadFile" accept="image/*" hidden>
 <input type="file" id="objectUploadFile" accept="image/*" hidden>
+<input type="file" id="boardImageFile" accept="image/*" multiple hidden>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -266,6 +287,7 @@ const supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const KEY='characterUniverseHQ_v1',CLOUD_MARKER='__archive_state__',SETTINGS_KEY='__hq_settings__';
 const blank={characters:[],universes:[],locations:[],relationships:[],groups:[],events:[],links:[],maps:[],mapObjects:[]};
 const WRITING_PREFIX='__writing_doc__:';
+const VIRTUAL_PREFIXES={writingDocs:WRITING_PREFIX,temporalRecords:'__history_record__:',magicalObjects:'__magical_object__:',inspirationBoards:'__inspiration_board__:',inspirationImages:'__inspiration_image__:'};
 const DEFAULT_SETTINGS={theme:'midnight',bg:'#0c111b',panel:'#151d2b',panel2:'#1b2637',line:'#2a374b',text:'#edf1f8',muted:'#9aa8bc',accent:'#d7b878',font:'Inter',overlay:48,blur:0,fit:'cover',position:'center',backgroundPath:''};
 const THEMES={
 midnight:{bg:'#0c111b',panel:'#151d2b',panel2:'#1b2637',line:'#2a374b',text:'#edf1f8',muted:'#9aa8bc',accent:'#d7b878'},
@@ -289,8 +311,8 @@ let db=load(),hqSettings={...DEFAULT_SETTINGS},page='dashboard',editing=null,cur
 let cloudRowIds={},cloudKnownIds={},writingCloudIds={},writingKnownIds=[],syncQueue=Promise.resolve(),authMode='signin';
 let activeWritingDoc=null,pendingDetectedEvents=[];
 let selectedLocation=null,selectedMap=null,selectedObject=null,atlasZoom=1,atlasRotation=0;
-function freshBlank(){return {...Object.fromEntries(Object.keys(blank).map(k=>[k,[]])),writingDocs:[]}}
-function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');const d={...freshBlank(),...s};Object.keys(blank).forEach(k=>{if(!Array.isArray(d[k]))d[k]=[]});if(!Array.isArray(d.writingDocs))d.writingDocs=[];return d}catch(e){return freshBlank()}}
+function freshBlank(){return {...Object.fromEntries(Object.keys(blank).map(k=>[k,[]])),writingDocs:[],temporalRecords:[],magicalObjects:[],inspirationBoards:[],inspirationImages:[]}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');const d={...freshBlank(),...s};Object.keys(blank).forEach(k=>{if(!Array.isArray(d[k]))d[k]=[]});if(!Array.isArray(d.writingDocs))d.writingDocs=[];['temporalRecords','magicalObjects','inspirationBoards','inspirationImages'].forEach(k=>{if(!Array.isArray(d[k]))d[k]=[]});return d}catch(e){return freshBlank()}}
 function id(){return 'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
 function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function characterName(i){return db.characters.find(c=>c.id===i)?.name||i||'Unknown'}
@@ -394,14 +416,22 @@ async function loadCloudData(){
  (rows||[]).forEach(r=>{
   if(r.entry_key===CLOUD_MARKER)return;
   if(r.entry_key===SETTINGS_KEY){settings=r.data;return}
-  if(!blank[r.kind]||!r.data)return;
-  const item={...r.data,id:r.entry_key||r.data.id};remote[r.kind].push(item);
-  cloudRowIds[r.kind][String(item.id)]=r.id;cloudKnownIds[r.kind].push(String(item.id));
+  if(!r.data)return;
+  let virtualKind=null,virtualId=null;
+  if(r.kind==='events')for(const [vk,prefix] of Object.entries(VIRTUAL_PREFIXES)){if(String(r.entry_key).startsWith(prefix)){virtualKind=vk;virtualId=String(r.entry_key).slice(prefix.length);break}}
+  const targetKind=virtualKind||r.kind;
+  if(!blank[targetKind]&&!['writingDocs','temporalRecords','magicalObjects','inspirationBoards','inspirationImages'].includes(targetKind))return;
+  const item={...r.data,id:virtualKind?(virtualId||r.data.id):(r.entry_key||r.data.id)};
+  remote[targetKind].push(item);
+  if(!cloudRowIds[r.kind])cloudRowIds[r.kind]={};
+  cloudRowIds[r.kind][String(r.entry_key||item.id)]=r.id;
+  if(!cloudKnownIds[r.kind])cloudKnownIds[r.kind]=[];
+  cloudKnownIds[r.kind].push(String(r.entry_key||item.id));
  });
  if(initialized)db=remote;
  else{
   const local=load();db=freshBlank();
-  Object.keys(blank).forEach(k=>{
+  [...Object.keys(blank),'writingDocs','temporalRecords','magicalObjects','inspirationBoards','inspirationImages'].forEach(k=>{
    const m=new Map();(remote[k]||[]).forEach(x=>m.set(String(x.id),x));(local[k]||[]).forEach(x=>m.set(String(x.id),x));db[k]=[...m.values()];
   });
  }
@@ -415,13 +445,16 @@ async function syncCloud(){
  syncQueue=syncQueue.catch(()=>{}).then(async()=>{
   const userId=currentUser.id,snapshot=JSON.parse(JSON.stringify(db));
   for(const kind of Object.keys(blank)){
-   const entries=snapshot[kind]||[],now=entries.map(x=>String(x.id)),old=(cloudKnownIds[kind]||[]).filter(x=>kind!=='events'||!String(x).startsWith(WRITING_PREFIX));
+   const virtualKinds=kind==='events'?Object.keys(VIRTUAL_PREFIXES):[];
+   const entries=(snapshot[kind]||[]).map(x=>({item:x,key:String(x.id)}));
+   virtualKinds.forEach(vk=>(snapshot[vk]||[]).forEach(x=>entries.push({item:x,key:VIRTUAL_PREFIXES[vk]+String(x.id)})));
+   const now=entries.map(x=>x.key),old=(cloudKnownIds[kind]||[]);
    for(const oldId of old)if(!now.includes(String(oldId))){
     const {error}=await supabaseClient.from('archive_entries').delete().eq('user_id',userId).eq('kind',kind).eq('entry_key',String(oldId));
     if(error)throw error;delete cloudRowIds[kind][oldId];
    }
-   for(const item of entries){
-    const key=String(item.id),row={id:cloudRowIds[kind][key]||crypto.randomUUID(),user_id:userId,kind,entry_key:key,data:item,updated_at:new Date().toISOString()};
+   for(const entry of entries){
+    const key=entry.key,item=entry.item,row={id:cloudRowIds[kind][key]||crypto.randomUUID(),user_id:userId,kind,entry_key:key,data:item,updated_at:new Date().toISOString()};
     const {error}=await supabaseClient.from('archive_entries').upsert(row,{onConflict:'user_id,kind,entry_key'});if(error)throw error;cloudRowIds[kind][key]=row.id;
    }
    cloudKnownIds[kind]=now;
@@ -466,16 +499,16 @@ events:{title:'Timeline',sub:'A chronological history of events.',singular:'even
 links:{title:'Link Library',sub:'Keep research and inspiration together.',singular:'link',fields:[
 ['name','Link title','text',true],['url','URL','url',true],['category','Category','text'],['savedDate','Date saved','date'],['notes','Why you saved it','textarea']]}
 };
-const pageTitles={dashboard:['Welcome back.','Every universe begins somewhere. This is yours.'],familytree:['Family Tree','Explore every family and personal connection.'],timeline:['Timeline','Every dated detail, brought together.'],backup:['Your archive','Keep a portable copy of everything you create.'],writing:['Writing Studio','Write, organise drafts and check details against your saved universe.']};
+const pageTitles={dashboard:['Welcome back.','Every universe begins somewhere. This is yours.'],familytree:['Family Tree','Explore every family and personal connection.'],timeline:['Timeline','Every dated detail, brought together.'],backup:['Your archive','Keep a portable copy of everything you create.'],writing:['Writing Studio','Write, organise drafts and check details against your saved universe.'],magicalObjects:['Magical Objects Archive','Follow every artefact through its entire history.'],inspiration:['Inspiration Studio','Collect images, mood boards and visual references.'],history:['Universal History','Every fact has a time, and every change leaves a record.']};
 function setPage(p){if(!configs[p]&&!pageTitles[p])return;page=p;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));render()}
 document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(b)setPage(b.dataset.page)});
-function counts(){return Object.fromEntries(Object.keys(blank).map(k=>[k,db[k].length]))}
+function counts(){return {...Object.fromEntries(Object.keys(blank).map(k=>[k,db[k].length])),magicalObjects:db.magicalObjects.length,inspirationBoards:db.inspirationBoards.length}}
 function render(){
  const c=configs[page],t=pageTitles[page]||[c.title,c.sub];
  document.getElementById('pageTitle').textContent=t[0];document.getElementById('pageSub').textContent=t[1];
  document.getElementById('eyebrow').textContent=page==='dashboard'?'Your creative archive':page==='backup'?'Archive tools':'Character Universe HQ';
  document.getElementById('topActions').style.display=page==='backup'?'none':'flex';
- if(page==='dashboard')dashboard();else if(page==='backup')backup();else if(page==='familytree')familyTree();else if(page==='timeline')timelinePage();else if(page==='writing')writingStudio();else if(page==='locations'){if(selectedMap&&db.maps.some(m=>m.id===selectedMap))renderMapStudio();else atlasPage()}else if(c)listPage(page);
+ if(page==='dashboard')dashboard();else if(page==='backup')backup();else if(page==='familytree')familyTree();else if(page==='timeline')timelinePage();else if(page==='writing')writingStudio();else if(page==='magicalObjects')magicalObjectsPage();else if(page==='inspiration')inspirationPage();else if(page==='history')universalHistoryPage();else if(page==='locations'){if(selectedMap&&db.maps.some(m=>m.id===selectedMap))renderMapStudio();else atlasPage()}else if(c)listPage(page);
 }
 function dashboard(){
  const n=counts(),total=Object.values(n).reduce((a,b)=>a+b,0);
@@ -483,7 +516,7 @@ function dashboard(){
  <div class="stats"><div class="stat"><span>♙ Characters</span><strong>${n.characters}</strong></div><div class="stat"><span>✧ Universes</span><strong>${n.universes}</strong></div><div class="stat"><span>◷ Timeline entries</span><strong>${timelineItems().length}</strong></div><div class="stat"><span>🗺️ Maps</span><strong>${n.maps}</strong></div></div>
  <div class="section-head"><h2>Recently added</h2><span class="muted">${total} entries</span></div><div class="grid">${recentCards()}</div>
  <div class="section-head"><h2>Your creative workspace</h2></div><div class="grid">
- ${[['Characters','Build detailed character profiles.','characters'],['Family tree','Explore family connections.','familytree'],['World Atlas','Create maps and miniature cities.','locations'],['Timeline','Keep track of world history.','timeline']].map(x=>`<div class="card"><span class="tag">Workspace</span><h3>${x[0]}</h3><p>${x[1]}</p><button class="btn small" onclick="setPage('${x[2]}')">Open →</button></div>`).join('')}
+ ${[['Characters','Build detailed character profiles.','characters'],['Family tree','Explore family connections.','familytree'],['World Atlas','Create maps and miniature cities.','locations'],['Timeline','Keep track of world history.','timeline'],['Magical Objects','Track artefacts across centuries.','magicalObjects'],['Inspiration Studio','Collect visual references and mood boards.','inspiration'],['Universal History','Track facts as they change over time.','history']].map(x=>`<div class="card"><span class="tag">Workspace</span><h3>${x[0]}</h3><p>${x[1]}</p><button class="btn small" onclick="setPage('${x[2]}')">Open →</button></div>`).join('')}
  </div>`;
 }
 function recentCards(){
@@ -501,7 +534,7 @@ function card(k,x){
  let summary=x.description||x.personality||x.purpose||x.howMet||x.notes||x.backstory||x.date||'No description added yet.';
  if(k==='relationships')summary=characterName(x.characterA)+' and '+characterName(x.characterB)+'. '+(x.howMet||'');
  const meta=k==='characters'?[x.age&&'Age '+x.age,x.pronouns,x.universe].filter(Boolean).join(' · '):k==='relationships'?x.type:x.type||x.universe||'';
- return `<article class="card" data-search="${esc(JSON.stringify(x).toLowerCase())}"><span class="tag">${esc(meta||configs[k].singular)}</span>${x.portrait?`<img class="portrait" src="${esc(x.portrait)}" alt="">`:''}<h3>${esc(title)}</h3><p>${esc(summary).slice(0,190)}</p><div class="card-foot"><span class="muted">${esc(x.universe||x.location||'Archive entry')}</span><span><button class="btn small" onclick="editEntry('${k}','${x.id}')">Edit</button> <button class="btn small danger" onclick="deleteEntry('${k}','${x.id}')">Delete</button></span></div></article>`;
+ return `<article class="card" data-search="${esc(JSON.stringify(x).toLowerCase())}"><span class="tag">${esc(meta||configs[k].singular)}</span>${x.portrait?`<img class="portrait" src="${esc(x.portrait)}" alt="">`:''}<h3>${esc(title)}</h3><p>${esc(summary).slice(0,190)}</p><div class="card-foot"><span class="muted">${esc(x.universe||x.location||'Archive entry')}</span><span><button class="btn small" onclick="editEntry('${k}','${x.id}')">Edit</button> <button class="btn small" onclick="openHistory('${k}','${x.id}')">History</button> <button class="btn small danger" onclick="deleteEntry('${k}','${x.id}')">Delete</button></span></div></article>`;
 }
 function filterCards(){const q=document.getElementById('search')?.value.toLowerCase()||'';document.querySelectorAll('#cards article').forEach(e=>e.style.display=e.dataset.search.includes(q)?'':'none')}
 function openCreate(k=page){if(!configs[k])k='characters';editing={kind:k,id:null};showForm(k,{})}
@@ -546,6 +579,9 @@ function timelineItems(){
  add('Universe founded',db.universes,'foundedDate','description');add('Location established',db.locations,'establishedDate','history');
  add('Relationship began',db.relationships,'startDate','history');add('Relationship ended',db.relationships,'endDate','history');
  add('Group founded',db.groups,'foundedDate','history');add('Event',db.events,'date','description');add('Reference saved',db.links,'savedDate','notes');
+ (db.temporalRecords||[]).forEach(x=>{if(x.startDate)out.push({id:x.id,kind:'Historical change',name:x.entityName+' · '+x.field, date:x.startDate,description:x.value||x.notes||''})});
+ (db.inspirationImages||[]);
+ (db.magicalObjects||[]).forEach(o=>(o.history||[]).forEach(h=>{if(h.startDate)out.push({id:o.id+'-'+h.id,kind:'Magical object appearance',name:o.name+' · '+(h.locationName||'Unknown location'),date:h.startDate,description:(h.endDate?'Until '+h.endDate+'. ':'')+(h.notes||'')})}));
  return out.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
 }
 function timelinePage(){
@@ -656,6 +692,52 @@ function approveDetectedEvent(index){
  if(host)host.innerHTML=pendingDetectedEvents.length?pendingDetectedEvents.map((x,i)=>`<div class="writing-alert warning"><strong>${esc(x.date)} · ${esc(x.name)}</strong><p>${esc(x.description)}</p><button class="btn small primary" onclick="approveDetectedEvent(${i})">Add to Timeline</button></div>`).join(''):'<p class="muted">All detected events have been reviewed.</p>';
 }
 
+
+/* UNIVERSAL HISTORY SYSTEM */
+let historyTarget={kind:'',id:''},activeBoard=null;
+function openHistory(kind,entityId){historyTarget={kind,id:entityId};setPage('history')}
+function entityLabel(kind,item){return item?.name||item?.title||kind}
+function getHistoryTarget(){const arr=db[historyTarget.kind]||[];return arr.find(x=>x.id===historyTarget.id)}
+function universalHistoryPage(){
+ const target=getHistoryTarget(),records=(db.temporalRecords||[]).filter(x=>x.targetKind===historyTarget.kind&&x.targetId===historyTarget.id).sort((a,b)=>String(a.startDate||'').localeCompare(String(b.startDate||'')));
+ const all=(db.temporalRecords||[]).slice().sort((a,b)=>String(a.startDate||'').localeCompare(String(b.startDate||'')));
+ document.getElementById('content').innerHTML=`<div class="toolbar"><button class="btn" onclick="setPage('${configs[historyTarget.kind]?'characters':'dashboard'}')">← Back</button><span class="muted">${target?esc(entityLabel(historyTarget.kind,target)):'All recorded historical changes'}</span></div>
+ ${target?`<div class="archive-panel"><span class="tag">Historical profile</span><h2>${esc(entityLabel(historyTarget.kind,target))}</h2><p class="muted">Add dated facts for this entry. A new fact never overwrites an older one.</p>
+ <div class="form-grid"><div class="form-field"><label>Fact / field</label><input class="field" id="histField" placeholder="Age, eye colour, title, location..."></div><div class="form-field"><label>Value during this period</label><input class="field" id="histValue" placeholder="18, blue eyes, Queen of... "></div><div class="form-field"><label>Valid from</label><input class="field" type="date" id="histStart"></div><div class="form-field"><label>Valid until (optional)</label><input class="field" type="date" id="histEnd"></div><div class="form-field"><label>Story position (optional)</label><input class="field" id="histPosition" placeholder="Book 1, Chapter 4"></div><div class="form-field"><label>Notes</label><input class="field" id="histNotes" placeholder="Context or reason for change"></div></div><button class="btn primary" onclick="addHistoricalFact()">＋ Save historical fact</button></div>`:''}
+ <div class="history-panel"><div class="toolbar"><h2>${target?'History of this entry':'All historical records'}</h2><label class="muted">View as of <input class="field" type="date" id="historyAsOf" onchange="filterHistoryAsOf()"></label></div><div id="historyAsOfResult" class="muted">Choose a date to see which recorded facts were active then.</div>${(target?records:all).length?(target?records:all).map(x=>`<div class="history-row"><strong>${esc(x.field)}: ${esc(x.value)}</strong><div>${esc(x.startDate||'Date unknown')} ${x.endDate?' to '+esc(x.endDate):' · no end date recorded'}</div><div class="history-meta">${esc(x.storyPosition||'')} ${x.notes?' · '+esc(x.notes):''}</div><button class="btn small danger" onclick="deleteHistoricalFact('${x.id}')">Delete record</button></div>`).join(''):'<p class="muted">No historical facts recorded yet. Add the first dated change above.</p>'}</div>`;
+}
+function filterHistoryAsOf(){const date=document.getElementById('historyAsOf')?.value;if(!date)return;const records=(db.temporalRecords||[]).filter(x=>x.targetKind===historyTarget.kind&&x.targetId===historyTarget.id&&(!x.startDate||x.startDate<=date)&&(!x.endDate||x.endDate>=date));const host=document.getElementById('historyAsOfResult');if(host)host.innerHTML=records.length?records.map(x=>`<div><strong>${esc(x.field)}:</strong> ${esc(x.value)}</div>`).join(''):'No recorded historical facts were active on this date.';const target=getHistoryTarget();if(target?.birthDate&&/^\d{4}-\d{2}-\d{2}$/.test(target.birthDate)){const born=new Date(target.birthDate+'T00:00:00'),at=new Date(date+'T00:00:00');let age=at.getFullYear()-born.getFullYear();if(at.getMonth()<born.getMonth()||(at.getMonth()===born.getMonth()&&at.getDate()<born.getDate()))age--;if(host)host.innerHTML+=`<div><strong>Calculated age from birth date:</strong> ${age}</div>`}}
+function addHistoricalFact(){const target=getHistoryTarget();if(!target)return;const field=document.getElementById('histField').value.trim(),value=document.getElementById('histValue').value.trim(),startDate=document.getElementById('histStart').value,endDate=document.getElementById('histEnd').value;if(!field||!value){alert('Add both a fact name and its value.');return}if(startDate&&endDate&&endDate<startDate){alert('The end date cannot be earlier than the start date.');return}db.temporalRecords.unshift({id:id(),targetKind:historyTarget.kind,targetId:historyTarget.id,entityName:entityLabel(historyTarget.kind,target),field,value,startDate,endDate,storyPosition:document.getElementById('histPosition').value.trim(),notes:document.getElementById('histNotes').value.trim(),created:Date.now()});save();}
+function deleteHistoricalFact(recordId){if(!confirm('Delete this historical record?'))return;db.temporalRecords=db.temporalRecords.filter(x=>x.id!==recordId);save()}
+function historicalValue(kind,entityId,field,atDate){const matches=db.temporalRecords.filter(x=>x.targetKind===kind&&x.targetId===entityId&&x.field.toLowerCase()===field.toLowerCase()&&(!x.startDate||x.startDate<=atDate)&&(!x.endDate||x.endDate>=atDate));return matches.sort((a,b)=>String(b.startDate||'').localeCompare(String(a.startDate||'')))[0]?.value??null}
+
+/* MAGICAL OBJECTS ARCHIVE */
+function magicalObjectsPage(){
+ const arr=db.magicalObjects||[];
+ document.getElementById('content').innerHTML=`<div class="toolbar"><input class="field search" id="objectSearch" placeholder="Search magical objects..." oninput="filterObjectCards()"><button class="btn primary" onclick="createMagicalObject()">＋ Add magical object</button></div><p class="muted">Track an artefact's creation, powers, owners, locations, appearances and unexplained gaps across history.</p><div class="grid" id="magicalObjectCards">${arr.length?arr.map(o=>`<article class="card" data-search="${esc((o.name+' '+o.description).toLowerCase())}"><span class="tag">${esc(o.status||'Unclassified')}</span><h3>${esc(o.name)}</h3><p>${esc(o.description||'No description yet.')}</p><p class="muted">${(o.history||[]).length} historical appearances · ${esc(o.currentLocation||'Location unknown')}</p><button class="btn small primary" onclick="editMagicalObject('${o.id}')">Open archive</button> <button class="btn small" onclick="openHistory('magicalObjects','${o.id}')">Historical facts</button></article>`).join(''):'<div class="empty">No magical objects yet. Create your first artefact archive.</div>'}</div><div id="objectEditor"></div>`;
+}
+function filterObjectCards(){const q=document.getElementById('objectSearch')?.value.toLowerCase()||'';document.querySelectorAll('#magicalObjectCards article').forEach(x=>x.style.display=x.dataset.search.includes(q)?'':'none')}
+function createMagicalObject(){const o={id:id(),name:'',description:'',creator:'',createdDate:'',powers:'',rarity:'',status:'Active',currentOwner:'',currentLocation:'',history:[]};db.magicalObjects.unshift(o);save();editMagicalObject(o.id)}
+function editMagicalObject(objectId){const o=db.magicalObjects.find(x=>x.id===objectId);if(!o)return;const host=document.getElementById('objectEditor');host.innerHTML=`<div class="archive-panel"><div class="toolbar"><h2>${esc(o.name||'New magical object')}</h2><button class="btn" onclick="saveMagicalObject('${o.id}')">Save archive</button></div><div class="form-grid"><div class="form-field"><label>Object name</label><input class="field" id="moName" value="${esc(o.name)}"></div><div class="form-field"><label>Creator</label><input class="field" id="moCreator" value="${esc(o.creator)}"></div><div class="form-field"><label>Creation date</label><input class="field" type="date" id="moDate" value="${esc(o.createdDate)}"></div><div class="form-field"><label>Current owner / guardian</label><input class="field" id="moOwner" value="${esc(o.currentOwner)}"></div><div class="form-field"><label>Current location</label><input class="field" id="moLocation" value="${esc(o.currentLocation)}"></div><div class="form-field"><label>Status</label><select class="field" id="moStatus">${['Active','Dormant','Lost','Hidden','Destroyed','Restored','Unknown'].map(v=>`<option ${o.status===v?'selected':''}>${v}</option>`).join('')}</select></div><div class="form-field full"><label>Description / appearance</label><textarea id="moDescription">${esc(o.description)}</textarea></div><div class="form-field full"><label>Powers and properties</label><textarea id="moPowers">${esc(o.powers)}</textarea></div><div class="form-field"><label>Rarity</label><input class="field" id="moRarity" value="${esc(o.rarity)}"></div></div><hr style="border-color:var(--line);margin:18px 0"><h3>Historical appearances & journey</h3><p class="muted">Record each known stay, including dates, ownership and how long it remained there. Overlapping periods are allowed.</p><div class="form-grid"><div class="form-field"><label>Location</label><input class="field" id="mhLocation" placeholder="Temple, kingdom, city..."></div><div class="form-field"><label>Owner / keeper</label><input class="field" id="mhOwner" placeholder="Person or organisation"></div><div class="form-field"><label>Arrived / first appeared</label><input class="field" type="date" id="mhStart"></div><div class="form-field"><label>Departed / last appeared</label><input class="field" type="date" id="mhEnd"></div><div class="form-field"><label>How it arrived / left</label><input class="field" id="mhTransfer"></div><div class="form-field"><label>Related event / evidence</label><input class="field" id="mhNotes"></div></div><button class="btn primary" onclick="addObjectAppearance('${o.id}')">＋ Add historical appearance</button><div class="object-history">${(o.history||[]).map(h=>`<div class="history-row"><strong>${esc(h.locationName||'Unknown location')}</strong><div>${esc(h.startDate||'Date unknown')} → ${esc(h.endDate||'Present / unknown')}</div><div class="history-meta">Keeper: ${esc(h.owner||'Unknown')} · ${esc(h.transfer||'')} · ${esc(h.notes||'')}</div><div class="history-meta">${durationLabel(h.startDate,h.endDate)}</div><button class="btn small danger" onclick="removeObjectAppearance('${o.id}','${h.id}')">Remove</button></div>`).join('')||'<p class="muted">No appearances recorded yet.</p>'}</div><button class="btn danger" onclick="deleteMagicalObject('${o.id}')">Delete object</button></div>`;host.scrollIntoView({behavior:'smooth',block:'start'})}
+function durationLabel(a,b){if(!a)return 'Duration unknown';if(!b)return 'Open-ended stay; end date not recorded';const days=Math.max(0,Math.round((new Date(b)-new Date(a))/86400000));const years=Math.floor(days/365.2425),months=Math.floor((days-years*365.2425)/30.4375);return `Recorded duration: ${years?years+' years ':''}${months} months (${days} days)`}
+function addObjectAppearance(oid){const o=db.magicalObjects.find(x=>x.id===oid);if(!o)return;const startDate=document.getElementById('mhStart').value,endDate=document.getElementById('mhEnd').value;if(startDate&&endDate&&endDate<startDate){alert('Departure date cannot be before arrival date.');return}o.history.push({id:id(),locationName:document.getElementById('mhLocation').value.trim(),owner:document.getElementById('mhOwner').value.trim(),startDate,endDate,transfer:document.getElementById('mhTransfer').value.trim(),notes:document.getElementById('mhNotes').value.trim()});o.currentLocation=o.history[o.history.length-1].locationName;o.currentOwner=o.history[o.history.length-1].owner;save();editMagicalObject(oid)}
+function removeObjectAppearance(oid,hid){const o=db.magicalObjects.find(x=>x.id===oid);if(o){o.history=o.history.filter(h=>h.id!==hid);save();editMagicalObject(oid)}}
+function saveMagicalObject(oid){const o=db.magicalObjects.find(x=>x.id===oid);if(!o)return;o.name=document.getElementById('moName').value.trim();o.creator=document.getElementById('moCreator').value.trim();o.createdDate=document.getElementById('moDate').value;o.currentOwner=document.getElementById('moOwner').value.trim();o.currentLocation=document.getElementById('moLocation').value.trim();o.status=document.getElementById('moStatus').value;o.description=document.getElementById('moDescription').value;o.powers=document.getElementById('moPowers').value;o.rarity=document.getElementById('moRarity').value;save();editMagicalObject(oid)}
+function deleteMagicalObject(oid){if(confirm('Delete this magical object and its appearance history?')){db.magicalObjects=db.magicalObjects.filter(x=>x.id!==oid);save()}}
+
+/* INSPIRATION STUDIO */
+function inspirationPage(){const boards=db.inspirationBoards||[];const cats=[['Characters','Character appearances, outfits and expressions'],['Universes','Worlds, kingdoms and settings'],['Locations','Cities, buildings and landscapes'],['Magic & Objects','Spells, artefacts and magical ideas'],['Mood Boards','Colours, atmosphere and themes'],['Outfits & Fashion','Clothing, uniforms and designs']];document.getElementById('content').innerHTML=`<div class="toolbar"><span class="muted">Choose a section to explore its boards</span><button class="btn primary" onclick="createInspirationBoard()">＋ New board</button></div><div class="board-grid">${cats.map(([name,desc])=>`<div class="board-card" onclick="openBoardCategory('${name}')"><div style="height:110px;display:grid;place-items:center;background:linear-gradient(135deg,var(--panel2),#29364a);font-size:35px">${({'Characters':'♙','Universes':'✧','Locations':'⌖','Magic & Objects':'✦','Mood Boards':'▧','Outfits & Fashion':'◇'})[name]}</div><div><strong>${name}</strong><p class="muted">${desc}</p><small>${boards.filter(b=>b.category===name).length} boards</small></div></div>`).join('')}<div class="board-card" onclick="createInspirationBoard()"><div style="height:110px;display:grid;place-items:center;background:var(--panel2);font-size:35px">＋</div><div><strong>Custom Sections</strong><p class="muted">Create your own categories.</p></div></div></div><div id="boardArea"></div>`}
+function createInspirationBoard(){const name=prompt('Name your board:');if(!name)return;const category=prompt('Which section? (Characters, Universes, Locations, Magic & Objects, Mood Boards, Outfits & Fashion, or your own category)','Mood Boards')||'Custom';const b={id:id(),name,category,description:'',created:Date.now()};db.inspirationBoards.unshift(b);save();openBoard(b.id)}
+function openBoardCategory(category){const list=db.inspirationBoards.filter(b=>b.category===category);const host=document.getElementById('boardArea');host.innerHTML=`<div class="archive-panel"><div class="toolbar"><h2>${esc(category)}</h2><button class="btn primary" onclick="createInspirationBoardIn('${category.replace(/'/g,"\\'")}")">＋ Create board</button></div><div class="board-grid">${list.map(b=>`<div class="board-card" onclick="openBoard('${b.id}')"><div style="height:90px;background:var(--panel2);display:grid;place-items:center;font-size:30px">▧</div><div><strong>${esc(b.name)}</strong><p class="muted">${db.inspirationImages.filter(i=>i.boardId===b.id).length} images</p></div></div>`).join('')||'<p class="muted">No boards in this section yet.</p>'}</div></div>`}
+function createInspirationBoardIn(category){const name=prompt('Name your '+category+' board:');if(!name)return;const b={id:id(),name,category,created:Date.now()};db.inspirationBoards.unshift(b);save();openBoard(b.id)}
+function openBoard(boardId){activeBoard=boardId;const b=db.inspirationBoards.find(x=>x.id===boardId);if(!b)return;const host=document.getElementById('boardArea');host.innerHTML=`<div class="archive-panel"><div class="toolbar"><div><h2>${esc(b.name)}</h2><p class="muted">${esc(b.category)}</p></div><button class="btn" onclick="setPage('inspiration')">← All sections</button></div><textarea class="field" id="boardDescription" placeholder="Notes about this board...">${esc(b.description||'')}</textarea><div class="drop-zone" id="boardDrop" onclick="document.getElementById('boardImageFile').click()">Drop images here, click to upload, or paste an image with Ctrl+V<br><small>Images upload to your private HQ storage.</small></div><div class="board-images" id="boardImages"></div><button class="btn primary" onclick="saveBoardDescription()">Save board notes</button></div>`;renderBoardImages();const dz=document.getElementById('boardDrop');dz.ondragover=e=>{e.preventDefault();dz.style.borderColor='var(--teal)'};dz.ondragleave=()=>dz.style.borderColor='var(--gold)';dz.ondrop=e=>{e.preventDefault();addBoardFiles([...e.dataTransfer.files])};}
+async function addBoardFiles(files){for(const file of files){if(!file.type.startsWith('image/'))continue;try{const path=await uploadAtlasImage(file);if(path)db.inspirationImages.push({id:id(),boardId:activeBoard,path,name:file.name,caption:'',created:Date.now()})}catch(e){alert('Image upload failed: '+e.message)}}save();renderBoardImages()}
+document.getElementById('boardImageFile').addEventListener('change',e=>{addBoardFiles([...e.target.files]);e.target.value=''});
+document.addEventListener('paste',e=>{if(page!=='inspiration'||!activeBoard)return;const items=[...(e.clipboardData?.items||[])],files=items.filter(x=>x.type.startsWith('image/')).map(x=>x.getAsFile()).filter(Boolean);if(files.length){e.preventDefault();addBoardFiles(files)}});
+async function renderBoardImages(){const host=document.getElementById('boardImages');if(!host)return;const imgs=db.inspirationImages.filter(x=>x.boardId===activeBoard);host.innerHTML='';for(const item of imgs){let src='';try{src=await signedImage(item.path)}catch(e){}const el=document.createElement('div');el.className='board-image';el.innerHTML=`${src?`<img src="${esc(src)}" alt="">`:'<div style="padding:35px">Image unavailable</div>'}<button class="btn small danger" onclick="removeBoardImage('${item.id}')">×</button><input class="field" placeholder="Caption or notes" value="${esc(item.caption||'')}" oninput="updateBoardCaption('${item.id}',this.value)">`;host.appendChild(el)}}
+function updateBoardCaption(i,v){const x=db.inspirationImages.find(z=>z.id===i);if(x){x.caption=v;localStorage.setItem(KEY,JSON.stringify(db));if(cloudReady)syncCloud().catch(()=>{})}}
+function removeBoardImage(i){const x=db.inspirationImages.find(z=>z.id===i);if(!x)return;if(!confirm('Remove this image from the board?'))return;db.inspirationImages=db.inspirationImages.filter(z=>z.id!==i);save();renderBoardImages()}
+function saveBoardDescription(){const b=db.inspirationBoards.find(x=>x.id===activeBoard);if(b){b.description=document.getElementById('boardDescription').value;save()}}
 
 /* FAMILY TREE */
 function isFamily(t=''){return /parent|child|sibling|grandparent|grandchild|aunt|uncle|niece|nephew|cousin|adopt|other family/i.test(t)}
@@ -845,7 +927,7 @@ document.getElementById('importFile').addEventListener('change',e=>{
  r.onload=()=>{try{
  const d=JSON.parse(r.result);if(!d||typeof d!=='object')throw Error();
  if(!confirm('Replace the entries in your current archive? Export a backup first.'))return;
- db=freshBlank();Object.keys(blank).forEach(k=>{if(Array.isArray(d[k]))db[k]=d[k]});if(Array.isArray(d.writingDocs))db.writingDocs=d.writingDocs;
+ db=freshBlank();Object.keys(blank).forEach(k=>{if(Array.isArray(d[k]))db[k]=d[k]});if(Array.isArray(d.writingDocs))db.writingDocs=d.writingDocs;['temporalRecords','magicalObjects','inspirationBoards','inspirationImages'].forEach(k=>{if(Array.isArray(d[k]))db[k]=d[k]});
  if(d.settings){hqSettings={...DEFAULT_SETTINGS,...d.settings};applyTheme();showBackground()}
  save();alert('Backup imported. Cloud sync will begin.');
  }catch(err){alert('That file could not be read as a Character Universe HQ backup.')}}
